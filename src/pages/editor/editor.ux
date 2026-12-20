@@ -1,0 +1,225 @@
+<template>
+  <div class="panel" @swipe="swipe">
+    <div class="menuHeader">
+      <text class="backButton" @click="goHome">‹ Назад</text>
+      <text class="heading">{{ inputHeading }}</text>
+    </div>
+      <div class="edit">
+        <text if="{{ editing === 'draftTitle' }}" class="field focused" @click="selectTitle">{{ draftTitle || 'Название' }}</text>
+        <text else class="field" @click="selectTitle">{{ draftTitle || 'Название' }}</text>
+        <div class="toolbar">
+          <text class="button formatButton" @click="nextGroup">{{ formatGroup.title }} ›</text>
+          <text class="button formatButton" @click="nextFormat">{{ formatLabel }} ›</text>
+          <text if="{{ editing === 'draftContent' }}" class="field value focused" @click="selectValue">{{ displayContent || 'Код' }}</text>
+          <text else class="field value" @click="selectValue">{{ displayContent || 'Код' }}</text>
+        </div>
+      </div>
+      <text if="{{ message }}" class="editorNote message">{{ message }}</text>
+      <text else class="editorNote">{{ inputHint }}</text>
+      <div class="inputPanel">
+        <div for="{{ keyRows }}" class="keys">
+          <text for="{{ $item }}" class="key" @click="typeKey($item)">{{ $item }}</text>
+        </div>
+        <div class="keyControls">
+          <text if="{{ keyboard === 'letters' }}" class="keyControl shift" @click="toggleShift">{{ shift ? '⬆' : '⇧' }}</text>
+          <text if="{{ keyboard === 'letters' }}" class="keyControl" @click="toggleLanguage">{{ language === 'ru' ? 'EN' : 'РУ' }}</text>
+          <text if="{{ keyboard === 'letters' }}" class="keyControl" @click="showNumbers">123</text>
+          <text if="{{ keyboard !== 'letters' }}" class="keyControl mode" @click="showLetters">Буквы</text>
+          <text if="{{ keyboard === 'numbers' }}" class="keyControl" @click="showSymbols">#+=</text>
+          <text if="{{ keyboard === 'symbols' }}" class="keyControl" @click="showNumbers">123</text>
+          <text class="keyControl space" @click="typeSpace">Пробел</text>
+          <text class="keyControl erase" @click="erase">⌫</text>
+        </div>
+        <div class="toolbar submit">
+          <text if="{{ editIndex >= 0 }}" class="button" @click="deleteCard">{{ deleting ? 'Удалить?' : 'Удалить' }}</text>
+          <text class="button primary" @click="saveCard">Сохранить</text>
+        </div>
+      </div>
+  </div>
+</template>
+
+<script>
+import file from '@system.file'
+import router from '@system.router'
+import { codeHint, formatStoreInput, normalizeStoreContent, storeInput, usesNumericInput, validateCard } from '../../common/validate.mjs'
+import { formatGroups, formatLabels } from '../../common/catalog.mjs'
+import { storeGroups } from '../../common/stores.mjs'
+import { loadCards, storeCards } from '../../common/card-file.mjs'
+
+const letterRows = {
+  en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
+  ru: ['йцукенгшщзх', 'фывапролджэ', 'ячсмитьбюё']
+}
+const numberRows = ['123', '456', '789', '-0.']
+const symbolRows = ['!@#$%&*+=', '._-/:;?,~', '()[]{}<>|', `"’'\\`]
+const numericFormats = ['EAN13', 'EAN8', 'EAN5', 'UPC', 'ITF14', 'INT2OF5', 'MSI']
+
+export default {
+  public: { mode: 'new', itemIndex: '-1', storeGroupIndex: '-1' },
+  private: {
+    cards: [], ready: false, pending: true, message: '',
+    draftTitle: '', storeId: '', draftContent: '', draftFormat: 'QR', editIndex: -1, deleting: false,
+    editing: 'draftContent', keyboard: 'letters', language: 'en', shift: false
+  },
+  computed: {
+    inputHeading() {
+      return this.editing === 'draftTitle' ? 'Ввод названия' : 'Ввод кода'
+    },
+    inputHint() {
+      if (this.editing === 'draftTitle') return 'До 32 символов'
+      return codeHint({ title: this.draftTitle, format: this.draftFormat, storeId: this.storeId })
+    },
+    displayContent() {
+      return formatStoreInput({ title: this.draftTitle, format: this.draftFormat, storeId: this.storeId,
+        content: this.draftContent })
+    },
+    formatGroup() { return formatGroups.find(group => group.formats.includes(this.draftFormat)) || formatGroups[0] },
+    formatLabel() { return formatLabels[this.draftFormat] || this.draftFormat || 'Выбрать' },
+    keyRows() {
+      if (this.keyboard === 'numbers') return numberRows.map(row => row.split(''))
+      if (this.keyboard === 'symbols') return symbolRows.map(row => row.split(''))
+      return letterRows[this.language].map(row => (this.shift ? row.toUpperCase() : row).split(''))
+    }
+  },
+  onInit() {
+    loadCards(file, cards => {
+      this.cards = cards
+      this.ready = true
+      this.pending = false
+      const index = Number(this.itemIndex)
+      const group = storeGroups[Number(this.storeGroupIndex)]
+      let card
+      if (this.mode === 'edit') card = cards[index]
+      if (this.mode === 'template' && group) card = group.stores[index]
+      if (card) {
+        this.editIndex = this.mode === 'edit' ? index : -1
+        this.draftTitle = card.title
+        this.storeId = card.storeId || ''
+        this.draftFormat = card.format || ''
+        this.draftContent = storeInput({ ...card, content: card.content || '' })
+        this.selectValue()
+      } else if (this.mode === 'edit') {
+        this.goHome()
+      }
+    }, message => {
+      this.pending = false
+      this.message = message
+    })
+  },
+  goHome() { if (!this.pending) router.back() },
+  swipe(event) { if (event.direction === 'right') this.goHome() },
+  onBackPress() { this.goHome(); return true },
+  selectTitle() { this.editing = 'draftTitle'; this.showLetters() },
+  selectValue() {
+    this.editing = 'draftContent'
+    if (numericFormats.includes(this.draftFormat) ||
+        usesNumericInput({ title: this.draftTitle, format: this.draftFormat, storeId: this.storeId })) this.showNumbers()
+    else this.showLetters()
+  },
+  showNumbers() { this.keyboard = 'numbers'; this.shift = false },
+  showSymbols() { this.keyboard = 'symbols'; this.shift = false },
+  showLetters() { this.keyboard = 'letters'; this.shift = false },
+  toggleLanguage() {
+    this.language = this.language === 'en' ? 'ru' : 'en'
+  },
+  toggleShift() { this.shift = !this.shift },
+  nextGroup() {
+    const index = formatGroups.indexOf(this.formatGroup)
+    this.changeFormat(formatGroups[(index + 1) % formatGroups.length].formats[0])
+  },
+  nextFormat() {
+    const options = this.formatGroup.formats
+    this.changeFormat(options[(options.indexOf(this.draftFormat) + 1) % options.length])
+  },
+  changeFormat(format) {
+    this.message = ''
+    this.draftFormat = format
+    if (this.editing === 'draftContent') this.selectValue()
+  },
+  typeSpace() { this.typeKey(' ') },
+  typeKey(key) {
+    if (this.pending) return
+    const limit = this.editing === 'draftTitle' ? 32 : 180
+    if (this[this.editing].length < limit) {
+      this.message = ''
+      this[this.editing] += key
+      this.shift = false
+    }
+  },
+  erase() {
+    if (this.pending) return
+    this.message = ''
+    this[this.editing] = this[this.editing].slice(0, -1)
+  },
+  saveCard() {
+    if (this.pending) return
+    const card = { title: this.draftTitle.trim(), format: this.draftFormat, content: this.draftContent }
+    if (!card.title) {
+      this.message = 'Введите название'
+      return
+    }
+    if (!card.format) {
+      this.message = 'Выберите формат кода'
+      return
+    }
+    if (this.storeId) card.storeId = this.storeId
+    const error = validateCard(card)
+    if (error) {
+      this.message = error
+      return
+    }
+    card.content = normalizeStoreContent(card)
+    const cards = this.cards.slice()
+    if (this.editIndex < 0) cards.push(card)
+    else cards[this.editIndex] = card
+    this.persist(cards)
+  },
+  deleteCard() {
+    if (this.pending) return
+    if (!this.deleting) { this.deleting = true; return }
+    this.persist(this.cards.filter((card, i) => i !== this.editIndex))
+  },
+  persist(cards) {
+    if (this.pending) return
+    if (!this.ready) {
+      this.message = 'Список карт недоступен. Попробуйте открыть приложение снова.'
+      return
+    }
+    this.pending = true
+    storeCards(file, cards, () => {
+        this.cards = cards
+        this.ready = true
+        this.pending = false
+        this.goHome()
+      }, () => {
+        this.pending = false
+        this.message = 'Не удалось сохранить карты'
+      })
+  }
+}
+</script>
+
+<style>
+.panel { width: 432px; height: 514px; padding: 18px; flex-direction: column; background-color: #09171f; }
+.toolbar { flex-shrink: 0; height: 56px; justify-content: space-between; align-items: center; }
+.menuHeader { height: 66px; flex-shrink: 0; align-items: center; padding-left: 14px; padding-right: 14px; }
+.heading { flex-grow: 1; color: #e7f6f7; font-size: 32px; lines: 1; text-overflow: ellipsis; }
+.backButton { width: 122px; height: 54px; margin-right: 12px; border-radius: 21px; text-align: center; color: #d3eee9; font-size: 24px; background-color: #193744; }
+.button { margin: 3px; padding-left: 9px; padding-right: 9px; height: 45px; font-size: 21px; border-radius: 12px; background-color: #193744; color: #e7f6f7; }
+.formatButton { font-size: 19px; }
+.primary { background-color: #19745e; }
+.edit, .inputPanel { flex-direction: column; }
+.field { background-color: #102a36; color: #b6d2d7; height: 44px; padding-left: 9px; padding-right: 9px; border-radius: 12px; font-size: 23px; lines: 1; text-overflow: ellipsis; }
+.focused { background-color: #294b43; color: #ffffff; }
+.value { flex-grow: 1; margin-left: 8px; }
+.keys { height: 41px; justify-content: center; align-items: center; }
+.key { flex-grow: 1; width: 0px; height: 38px; margin-left: 2px; margin-right: 2px; border-radius: 9px; text-align: center; font-size: 24px; background-color: #193744; color: #ffffff; }
+.keyControls { height: 46px; margin-top: 5px; justify-content: center; align-items: center; }
+.keyControl { width: 57px; height: 43px; margin-left: 2px; margin-right: 2px; border-radius: 10px; text-align: center; font-size: 21px; background-color: #264b58; color: #ffffff; }
+.shift, .erase { width: 52px; font-size: 25px; }
+.mode { width: 76px; }
+.space { flex-grow: 1; background-color: #193744; }
+.submit { height: 50px; justify-content: flex-end; }
+.editorNote { height: 40px; padding-left: 9px; color: #b6d2d7; font-size: 19px; lines: 2; }
+.message { color: #ffd297; font-size: 20px; lines: 2; }
+</style>

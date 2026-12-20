@@ -1,0 +1,42 @@
+{
+  "name": "Кошелёк",
+  "package": "x.vladgba.cards",
+  "versionCode": 33,
+  "versionName": "1.0.0",
+  "minAPILevel": 2,
+  "minPlatformVersion": 1000,
+  "icon": "/common/icon.png",
+  "deviceTypeList": [
+    "watch"
+  ],
+  "features": [
+    {
+      "name": "system.file"
+    },
+    {
+      "name": "system.router"
+    },
+    {
+      "name": "system.brightness"
+    }
+  ],
+  "config": {
+    "designWidth": 432,
+    "logLevel": "log"
+  },
+  "router": {
+    "entry": "pages/index",
+    "pages": {
+      "pages/index": {
+        "component": "index"
+      },
+      "pages/editor": {
+        "component": "editor"
+      },
+      "pages/scan": {
+        "component": "scan",
+        "path": "/code"
+      }
+    }
+  }
+}

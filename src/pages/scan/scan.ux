@@ -1,0 +1,120 @@
+<template>
+  <div class="page" @swipe="swipe">
+    <div if="{{ !message }}" class="scan" @click="toggleBrightness">
+      <qrcode if="{{ scanFormat === 'QR' }}" value="{{ scanValue }}" class="qr"></qrcode>
+      <div else class="plate">
+        <div for="{{ marks }}" class="mark" style="{{ $item.style }}"></div>
+      </div>
+    </div>
+    <div else class="panel">
+      <text class="backButton" @click="goBack">‹ Назад</text>
+      <text class="message">{{ message }}</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import file from '@system.file'
+import router from '@system.router'
+import brightness from '@system.brightness'
+import { printCode } from '../../common/printing.mjs'
+import { loadCards } from '../../common/card-file.mjs'
+import { brightnessController } from '../../common/wallet.mjs'
+
+const setBoost = brightnessController(brightness)
+
+export default {
+  protected: { itemIndex: '0', initialFormat: '', initialContent: '' },
+  private: {
+    cards: [], selection: 0, message: '', scanFormat: '', scanValue: '', marks: [], paused: false, visible: false, boosted: true
+  },
+  onInit() {
+    this.selection = Number(this.itemIndex)
+    if (this.initialFormat) this.display({ format: this.initialFormat, content: this.initialContent })
+    const open = cards => {
+      this.cards = cards
+      if (!Number.isInteger(this.selection) || this.selection < 0 || this.selection >= cards.length) {
+        this.selection = Math.max(0, cards.findIndex(card =>
+          card.format === this.initialFormat && card.content === this.initialContent))
+      }
+      if (!this.initialFormat && !this.paused) this.scan(this.selection)
+    }
+    loadCards(file, open, message => {
+      if (!this.initialFormat) this.message = message
+    })
+  },
+  onShow() {
+    this.visible = true
+    if (this.paused) {
+      this.paused = false
+      this.scan(this.selection)
+    }
+    this.updateBrightness()
+  },
+  onHide() {
+    this.visible = false
+    this.paused = true
+    this.clearCode()
+    this.updateBrightness()
+  },
+  onDestroy() {
+    this.visible = false
+    this.cards = []
+    this.clearCode()
+    this.updateBrightness()
+  },
+  updateBrightness() {
+    return setBoost(this.visible && this.boosted && !this.message && Boolean(this.scanValue))
+  },
+  toggleBrightness() {
+    this.boosted = !this.boosted
+    return this.updateBrightness()
+  },
+  clearCode() {
+    this.marks = []
+    this.scanValue = ''
+  },
+  goBack() {
+    this.visible = false
+    this.updateBrightness()
+    router.back()
+  },
+  onBackPress() { this.goBack(); return true },
+  scan(index) {
+    this.display(this.cards[index])
+    this.selection = index
+  },
+  display(card) {
+    try {
+      if (!card) throw new Error('Карта не найдена')
+      this.marks = printCode(card.format, card.content)
+      this.scanValue = card.content
+      this.scanFormat = card.format
+      this.message = ''
+    } catch (error) {
+      this.marks = []
+      this.message = error.message
+    }
+    this.updateBrightness()
+  },
+  swipe(event) {
+    if (event.direction === 'right') return this.goBack()
+    const step = event.direction === 'up' ? 1 : event.direction === 'down' ? -1 : 0
+    const count = this.cards.length
+    if (step && count > 1) this.scan((this.selection + step + count) % count)
+  }
+}
+</script>
+
+<style>
+.page, .scan, .plate { width: 432px; height: 514px; }
+.scan { background-color: #ffffff; justify-content: center; align-items: center; }
+.plate { position: relative; }
+.mark { position: absolute; background-color: #000000; }
+.qr { width: 406px; height: 406px; color: #000000; background-color: #ffffff; }
+.panel { width: 432px; height: 514px; padding: 18px; flex-direction: column; background-color: #09171f; }
+.menuHeader { height: 66px; flex-shrink: 0; align-items: center; padding-left: 14px; padding-right: 14px; }
+.heading { flex-grow: 1; color: #e7f6f7; font-size: 32px; lines: 1; text-overflow: ellipsis; }
+.backButton { width: 122px; height: 54px; margin-right: 12px; border-radius: 21px; text-align: center; color: #d3eee9; font-size: 24px; background-color: #193744; }
+.message { color: #ffd297; font-size: 20px; lines: 2; }
+</style>

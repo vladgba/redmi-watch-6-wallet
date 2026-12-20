@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.rpk
+*.pem
+*.jks
+*.keystore
+
+build/
+src/common/encoders.generated.mjs
+
+sign/
+*.p12
+*.pfx
+*.key
+.env
+.env.*

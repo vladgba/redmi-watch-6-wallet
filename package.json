@@ -1,0 +1,27 @@
+{
+  "name": "vladgba-watch-wallet",
+  "version": "1.0.0",
+  "author": "vladgba",
+  "private": true,
+  "scripts": {
+    "build": "aiot build",
+    "test": "node --test",
+    "prebuild": "node scripts/bundle-encoders.mjs",
+    "pretest": "node scripts/bundle-encoders.mjs",
+    "postbuild": "node scripts/verify-watch-build.mjs",
+    "prerelease": "node scripts/check-release-signing.mjs && npm run prebuild",
+    "release": "aiot release",
+    "postrelease": "node scripts/verify-watch-build.mjs"
+  },
+  "dependencies": {
+    "jsbarcode": "3.12.1",
+    "pdf417-generator": "1.1.1",
+    "datamatrix-svg-ts": "1.1.0",
+    "@sythos/js_barcode_universal": "1.6.13"
+  },
+  "devDependencies": {
+    "aiot-toolkit": "2.0.5",
+    "esbuild": "0.25.12"
+  },
+  "type": "module"
+}

@@ -1,0 +1,120 @@
+<template>
+  <div class="page" @swipe="swipe">
+    <div class="panel">
+      <div if="{{ view === 'stores' }}" class="menuHeader">
+        <text class="backButton" @click="goBack">‹ Назад</text>
+        <text class="heading">{{ storeHeading }}</text>
+      </div>
+      <text if="{{ view === 'home' && ready && cards.length === 0 }}" class="empty">Список карт пуст</text>
+      <list class="cards">
+        <list-item type="card" for="{{ visibleCards }}" class="row">
+          <div class="cardTap" @click="selectCard($item, $idx)">
+            <text class="card">{{ $item.title }}</text>
+          </div>
+          <text if="{{ view === 'home' }}" class="editButton" @click="editCard($idx)">Правка</text>
+        </list-item>
+      </list>
+      <div if="{{ view === 'home' }}" class="actions">
+        <div class="actionRow">
+          <text class="action actionPrimary" @click="newCard">Добавить</text>
+          <text class="action actionRight" @click="showStores">Магазины</text>
+        </div>
+      </div>
+      <text if="{{ message }}" class="message">{{ message }}</text>
+    </div>
+  </div>
+</template>
+
+<script>
+import file from '@system.file'
+import router from '@system.router'
+import { storeGroups } from '../../common/stores.mjs'
+import { loadCards } from '../../common/card-file.mjs'
+
+export default {
+  private: { view: 'home', groupIndex: -1, cards: [], ready: false, message: '' },
+  computed: {
+    storeHeading() {
+      const group = storeGroups[this.groupIndex]
+      return group ? group.title : 'Магазины'
+    },
+    visibleCards() {
+      if (this.view === 'home') return this.cards
+      const group = storeGroups[this.groupIndex]
+      return group ? group.stores : storeGroups
+    }
+  },
+  onShow() {
+    loadCards(file, cards => {
+      this.cards = cards
+      this.ready = true
+    }, message => {
+      this.ready = false
+      this.message = message
+    })
+  },
+  onBackPress() {
+    if (this.view === 'home') return false
+    this.goBack()
+    return true
+  },
+  swipe(event) {
+    if (event.direction !== 'right') return
+    if (this.view === 'home') this.$app.exit()
+    else this.goBack()
+  },
+  show(view) { this.message = ''; this.view = view },
+  goBack() {
+    if (this.groupIndex >= 0) this.groupIndex = -1
+    else this.show('home')
+  },
+  showStores() {
+    this.groupIndex = -1
+    this.show('stores')
+  },
+  openEditor(mode, index = -1) {
+    router.push({
+      uri: 'pages/editor',
+      params: { mode, itemIndex: String(index), storeGroupIndex: String(this.groupIndex) }
+    })
+  },
+  newCard() { this.openEditor('new') },
+  editCard(index) { this.openEditor('edit', index) },
+  selectCard(card, index) {
+    if (!card) return
+    if (this.view === 'stores') {
+      if (this.groupIndex < 0) this.groupIndex = index
+      else this.openEditor('template', index)
+      return
+    }
+    router.push({
+      uri: '/code',
+      params: {
+        itemIndex: String(index),
+        initialFormat: card.format,
+        initialContent: card.content
+      }
+    })
+  }
+}
+</script>
+
+<style>
+.page { width: 432px; height: 514px; }
+.panel { width: 432px; height: 514px; padding: 18px; flex-direction: column; background-color: #09171f; }
+.menuHeader { height: 66px; flex-shrink: 0; align-items: center; padding-left: 14px; padding-right: 14px; }
+.heading { flex-grow: 1; color: #e7f6f7; font-size: 32px; lines: 1; text-overflow: ellipsis; }
+.backButton { width: 122px; height: 54px; margin-right: 12px; border-radius: 21px; text-align: center; color: #d3eee9; font-size: 24px; background-color: #193744; }
+.empty { height: 48px; text-align: center; color: #b6d2d7; font-size: 23px; }
+.actions { flex-direction: column; flex-shrink: 0; padding-left: 14px; padding-right: 14px; padding-bottom: 12px; }
+.actionRow { height: 66px; }
+.action { flex-grow: 1; width: 0px; height: 58px; border-radius: 22px; background-color: #193744; text-align: center; font-size: 24px; color: #e7f6f7; }
+.actionRight { margin-left: 10px; }
+.actionPrimary { background-color: #87e8cb; color: #0a2922; }
+.cards { flex-grow: 1; }
+.row { height: 76px; margin-bottom: 8px; background-color: #102a36; border-radius: 22px; align-items: center; }
+.cardTap { flex-grow: 1; width: 260px; height: 76px; align-items: center; }
+.card { flex-grow: 1; padding-left: 18px; font-size: 28px; color: #e7f6f7; lines: 1; text-overflow: ellipsis; }
+.editButton { width: 104px; height: 54px; margin-right: 10px; border-radius: 19px; text-align: center; font-size: 21px; color: #b8e4de; background-color: #193744; }
+.message { color: #ffd297; font-size: 20px; lines: 2; }
+</style>

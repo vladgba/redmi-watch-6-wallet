@@ -1,0 +1,4 @@
+Store template settings adapted from ZeppOS Wallet by MelianMiko.
+https://github.com/melianmiko/ZeppOS-Wallet/blob/ee502a765010047595cf80ccfa466e7e95a5faea/utils/database.js
+Apache License 2.0. See zeppos-wallet-license.txt.
+The settings were translated into declarative validation and display rules for Xiaomi Vela.
